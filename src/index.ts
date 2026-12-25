@@ -48,6 +48,49 @@ app.post("/api/auth/login", async (req, res) => {
   res.json({ token });
 });
 
+const slugify = (v: string) =>
+  v.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+// Public: list categories
+app.get("/api/categories", async (_req, res) => {
+  res.json(await prisma.category.findMany({ orderBy: { name: "asc" } }));
+});
+
+// Admin: create category
+app.post("/api/categories", auth, async (req, res) => {
+  const name = String(req.body.name || "").trim();
+  if (!name) return void res.status(400).json({ error: "Name required" });
+  const slug = slugify(name);
+  const exists = await prisma.category.findFirst({ where: { OR: [{ name }, { slug }] } });
+  if (exists) return void res.status(409).json({ error: "Category already exists" });
+  res.status(201).json(await prisma.category.create({ data: { name, slug } }));
+});
+
+// Admin: rename category (also renames it on existing projects)
+app.put("/api/categories/:id", auth, async (req, res) => {
+  const id = Number(req.params.id);
+  const name = String(req.body.name || "").trim();
+  if (!name) return void res.status(400).json({ error: "Name required" });
+  const old = await prisma.category.findUnique({ where: { id } });
+  if (!old) return void res.status(404).json({ error: "Not found" });
+  const updated = await prisma.category.update({ where: { id }, data: { name, slug: slugify(name) } });
+  await prisma.project.updateMany({ where: { category: old.name }, data: { category: name } });
+  res.json(updated);
+});
+
+// Admin: delete category (projects keep their label)
+app.delete("/api/categories/:id", auth, async (req, res) => {
+  await prisma.category.delete({ where: { id: Number(req.params.id) } });
+  res.status(204).end();
+});
+
+// Public: single project
+app.get("/api/projects/:id", async (req, res) => {
+  const project = await prisma.project.findUnique({ where: { id: Number(req.params.id) } });
+  if (!project) return void res.status(404).json({ error: "Not found" });
+  res.json(project);
+});
+
 // Public: list projects
 app.get("/api/projects", async (_req, res) => {
   res.json(await prisma.project.findMany({ orderBy: { createdAt: "desc" } }));
