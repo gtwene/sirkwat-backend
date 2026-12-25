@@ -115,9 +115,13 @@ app.post("/api/projects", auth, upload.single("image"), async (req, res) => {
 
 // Admin: update project
 app.put("/api/projects/:id", auth, upload.single("image"), async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = await prisma.project.findUnique({ where: { id } });
+  if (!existing) return void res.status(404).json({ error: "Project not found" });
+
   const { title, category, description, liveUrl, featured } = req.body;
   const project = await prisma.project.update({
-    where: { id: Number(req.params.id) },
+    where: { id },
     data: {
       title,
       category,
@@ -132,7 +136,11 @@ app.put("/api/projects/:id", auth, upload.single("image"), async (req, res) => {
 
 // Admin: delete project
 app.delete("/api/projects/:id", auth, async (req, res) => {
-  await prisma.project.delete({ where: { id: Number(req.params.id) } });
+  const id = Number(req.params.id);
+  const existing = await prisma.project.findUnique({ where: { id } });
+  if (!existing) return void res.status(404).json({ error: "Project not found" });
+
+  await prisma.project.delete({ where: { id } });
   res.status(204).end();
 });
 
